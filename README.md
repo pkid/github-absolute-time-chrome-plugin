@@ -5,6 +5,7 @@ This Chrome extension replaces relative time expressions on GitHub with absolute
 ## Features
 
 - Converts relative time expressions (e.g., "2 days ago") to absolute dates and times (e.g., "9/14/24, 4:25 PM")
+- Optional: show relative time by default, hover a timestamp to show the other format, click one to toggle them all (set in the toolbar popup)
 
 ## Installation
 

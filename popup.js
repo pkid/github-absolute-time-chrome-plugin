@@ -4,13 +4,15 @@ document.addEventListener('DOMContentLoaded', function () {
     const timeFormatRadios = document.querySelectorAll('input[name="timeFormat"]');
     const colorByDayCheckbox = document.getElementById('colorByDay');
     const dateFormatInput = document.getElementById('dateFormat');
+    const toggles = ['defaultRelative', 'hoverSwap', 'clickToggle']; // checkbox ids = storage keys
 
     // Load saved settings
-    chrome.storage.sync.get(['timeFormat', 'colorByDay', 'dateFormat'], function (result) {
+    chrome.storage.sync.get(['timeFormat', 'colorByDay', 'dateFormat', ...toggles], function (result) {
         const savedFormat = result.timeFormat || 'auto';
         document.getElementById(`format-${savedFormat}`).checked = true;
         colorByDayCheckbox.checked = Boolean(result.colorByDay);
         dateFormatInput.value = result.dateFormat || '';
+        toggles.forEach(id => document.getElementById(id).checked = Boolean(result[id]));
     });
 
     // Handle save button click
@@ -23,24 +25,13 @@ document.addEventListener('DOMContentLoaded', function () {
         chrome.storage.sync.set({
             timeFormat: selectedFormat,
             colorByDay: colorByDay,
-            dateFormat: dateFormat
+            dateFormat: dateFormat,
+            ...Object.fromEntries(toggles.map(id => [id, document.getElementById(id).checked]))
         }, function () {
             if (chrome.runtime.lastError) {
                 showStatus('Error saving settings', 'error');
             } else {
                 showStatus('Settings saved successfully!', 'success');
-
-                // Notify ALL GitHub tabs to update (not just active, since popup is open)
-                chrome.tabs.query({ url: '*://github.com/*' }, function (tabs) {
-                    tabs.forEach(function (tab) {
-                        chrome.tabs.sendMessage(tab.id, {
-                            action: 'updateSettings',
-                            timeFormat: selectedFormat,
-                            colorByDay: colorByDay,
-                            dateFormat: dateFormat
-                        });
-                    });
-                });
             }
         });
     });
