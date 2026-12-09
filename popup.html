@@ -159,6 +159,31 @@
     </div>
 
     <div class="setting-group">
+        <label class="setting-label">Default Display</label>
+        <div class="radio-group">
+            <div class="radio-option">
+                <input type="radio" id="view-absolute" name="defaultView" value="absolute">
+                <label for="view-absolute">Absolute <span class="example-inline">(9/14/24 4:25PM)</span></label>
+            </div>
+            <div class="radio-option">
+                <input type="radio" id="view-relative" name="defaultView" value="relative">
+                <label for="view-relative">Relative <span class="example-inline">(3 days ago)</span></label>
+            </div>
+        </div>
+        <div class="radio-option">
+            <input type="checkbox" id="hoverSwap">
+            <label for="hoverSwap">Hover to show the other format</label>
+        </div>
+        <div class="radio-option">
+            <input type="checkbox" id="clickToggle">
+            <label for="clickToggle">
+                Click to toggle all timestamps
+                <div class="example">Cmd/Ctrl-click still follows the link</div>
+            </label>
+        </div>
+    </div>
+
+    <div class="setting-group">
         <label class="setting-label">Time Format</label>
         <div class="radio-group">
             <div class="radio-option">

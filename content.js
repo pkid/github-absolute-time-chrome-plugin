@@ -50,12 +50,19 @@ const processedElements = new WeakSet();
 let timeFormatSetting = 'auto';
 let colorByDaySetting = false;
 let dateFormatSetting = 'auto';
+let defaultViewSetting = 'absolute'; // 'absolute' | 'relative'
+let hoverSwapSetting = false;
+let clickToggleSetting = false;
+let pageShowAbsolute = null; // set by clicking a timestamp; null = follow defaultViewSetting
 
 // Load settings from storage
-chrome.storage.sync.get(['timeFormat', 'colorByDay', 'dateFormat'], function (result) {
+chrome.storage.sync.get(['timeFormat', 'colorByDay', 'dateFormat', 'defaultView', 'hoverSwap', 'clickToggle'], function (result) {
   timeFormatSetting = result.timeFormat || 'auto';
   colorByDaySetting = Boolean(result.colorByDay);
   dateFormatSetting = result.dateFormat !== undefined ? result.dateFormat : 'auto';
+  defaultViewSetting = result.defaultView || 'absolute';
+  hoverSwapSetting = Boolean(result.hoverSwap);
+  clickToggleSetting = Boolean(result.clickToggle);
 });
 
 // Listen for messages from popup
@@ -69,6 +76,16 @@ chrome.runtime.onMessage.addListener(function (request) {
     }
     if (typeof request.dateFormat !== 'undefined') {
       dateFormatSetting = request.dateFormat;
+    }
+    if (typeof request.defaultView !== 'undefined') {
+      defaultViewSetting = request.defaultView;
+      pageShowAbsolute = null;
+    }
+    if (typeof request.hoverSwap !== 'undefined') {
+      hoverSwapSetting = Boolean(request.hoverSwap);
+    }
+    if (typeof request.clickToggle !== 'undefined') {
+      clickToggleSetting = Boolean(request.clickToggle);
     }
     convertToAbsoluteTime();
   }
@@ -160,6 +177,54 @@ function formatDate(dateString) {
   return `${datePart} ${timePart}`;
 }
 
+// ponytail: our own "3 days ago" via Intl instead of GitHub's text, which lives in the page's JS world
+const relativeUnits = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];
+
+function formatRelative(dateString, now = Date.now()) {
+  const rtf = new Intl.RelativeTimeFormat(navigator.language, { numeric: 'auto' });
+  const seconds = (new Date(dateString) - now) / 1000;
+  for (const [unit, size] of relativeUnits) {
+    if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit);
+  }
+  return rtf.format(0, 'second');
+}
+
+function pageAbsolute() {
+  return pageShowAbsolute ?? defaultViewSetting !== 'relative';
+}
+
+// The hovered element (_hovering) shows the other format from the rest of the page
+function renderElement(element) {
+  const title = element.getAttribute('title');
+  if (!title || !element.shadowRoot) return;
+  const absolute = pageAbsolute() !== Boolean(element._hovering);
+  const text = absolute ? formatDate(title) : formatRelative(title);
+  if (element.shadowRoot.textContent !== text) {
+    element.shadowRoot.textContent = text;
+  }
+}
+
+function onTimeHover(event) {
+  const element = event.currentTarget;
+  if (!hoverSwapSetting && !element._hovering) return;
+  element._hovering = hoverSwapSetting && event.type === 'mouseenter';
+  // Hold the width while hovering so a shorter swapped text can't pull the element out from under the cursor
+  element.style.display = element._hovering ? 'inline-block' : '';
+  element.style.minWidth = element._hovering ? `${element.getBoundingClientRect().width}px` : '';
+  renderElement(element);
+}
+
+function onTimeClick(event) {
+  // Modifier-clicks still follow the link the timestamp sits in
+  if (!clickToggleSetting || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  event.stopPropagation();
+  // Flip every timestamp on the page; while hovering, the page switches to what the hovered one shows
+  pageShowAbsolute = !pageAbsolute();
+  event.currentTarget._hovering = false;
+  convertToAbsoluteTime();
+}
+
 function convertElement(element) {
   // Skip conversion on GitHub Actions pages to prevent flickering
   if (location.pathname.includes('/actions/runs/')) {
@@ -172,10 +237,7 @@ function convertElement(element) {
   const title = element.getAttribute('title');
   if (!title) return;
 
-  const formattedDate = formatDate(title);
-
-  // Set the content to absolute format
-  shadowRoot.textContent = formattedDate;
+  renderElement(element);
 
   // Apply optional day color
   if (colorByDaySetting) {
@@ -188,11 +250,10 @@ function convertElement(element) {
 
   // Watch for changes to this specific element and revert them
   if (!element._absoluteTimeObserver) {
-    element._absoluteTimeObserver = new MutationObserver(() => {
-      if (shadowRoot.textContent !== formattedDate) {
-        shadowRoot.textContent = formattedDate;
-      }
-    });
+    element._absoluteTimeObserver = new MutationObserver(() => renderElement(element));
+    element.addEventListener('mouseenter', onTimeHover);
+    element.addEventListener('mouseleave', onTimeHover);
+    element.addEventListener('click', onTimeClick);
 
     element._absoluteTimeObserver.observe(shadowRoot, {
       childList: true,

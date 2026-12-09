@@ -4,13 +4,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const timeFormatRadios = document.querySelectorAll('input[name="timeFormat"]');
     const colorByDayCheckbox = document.getElementById('colorByDay');
     const dateFormatInput = document.getElementById('dateFormat');
+    const hoverSwapCheckbox = document.getElementById('hoverSwap');
+    const clickToggleCheckbox = document.getElementById('clickToggle');
 
     // Load saved settings
-    chrome.storage.sync.get(['timeFormat', 'colorByDay', 'dateFormat'], function (result) {
+    chrome.storage.sync.get(['timeFormat', 'colorByDay', 'dateFormat', 'defaultView', 'hoverSwap', 'clickToggle'], function (result) {
         const savedFormat = result.timeFormat || 'auto';
         document.getElementById(`format-${savedFormat}`).checked = true;
         colorByDayCheckbox.checked = Boolean(result.colorByDay);
         dateFormatInput.value = result.dateFormat || '';
+        document.getElementById(`view-${result.defaultView || 'absolute'}`).checked = true;
+        hoverSwapCheckbox.checked = Boolean(result.hoverSwap);
+        clickToggleCheckbox.checked = Boolean(result.clickToggle);
     });
 
     // Handle save button click
@@ -18,13 +23,17 @@ document.addEventListener('DOMContentLoaded', function () {
         const selectedFormat = document.querySelector('input[name="timeFormat"]:checked').value;
         const colorByDay = colorByDayCheckbox.checked;
         const dateFormat = dateFormatInput.value.trim() || 'auto';
-
-        // Save to chrome storage
-        chrome.storage.sync.set({
+        const settings = {
             timeFormat: selectedFormat,
             colorByDay: colorByDay,
-            dateFormat: dateFormat
-        }, function () {
+            dateFormat: dateFormat,
+            defaultView: document.querySelector('input[name="defaultView"]:checked').value,
+            hoverSwap: hoverSwapCheckbox.checked,
+            clickToggle: clickToggleCheckbox.checked
+        };
+
+        // Save to chrome storage
+        chrome.storage.sync.set(settings, function () {
             if (chrome.runtime.lastError) {
                 showStatus('Error saving settings', 'error');
             } else {
@@ -33,12 +42,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // Notify ALL GitHub tabs to update (not just active, since popup is open)
                 chrome.tabs.query({ url: '*://github.com/*' }, function (tabs) {
                     tabs.forEach(function (tab) {
-                        chrome.tabs.sendMessage(tab.id, {
-                            action: 'updateSettings',
-                            timeFormat: selectedFormat,
-                            colorByDay: colorByDay,
-                            dateFormat: dateFormat
-                        });
+                        chrome.tabs.sendMessage(tab.id, { action: 'updateSettings', ...settings });
                     });
                 });
             }
